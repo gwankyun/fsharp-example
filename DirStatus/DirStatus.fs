@@ -1,4 +1,5 @@
 ﻿module DirStatus
+
 open System.IO
 open Status
 open Serilog
@@ -44,8 +45,8 @@ module Status =
                     match exclude |> List.isEmpty with
                     | true -> true
                     | false -> not <| List.contains rela exclude
-                inc && exc
-                )
+
+                inc && exc)
             //true
             //|> Seq.map Status.toFileSystemInfoDetail
             //|> Seq.map (fun x ->
@@ -71,10 +72,9 @@ module Status =
 
     type ItemType = Status.RelativePath
 
-    let compare (leftJson: Status.RelativePath seq)
-        (rightJson: ItemType seq) =
+    let compare (leftJson: Status.RelativePath seq) (rightJson: ItemType seq) =
 
-        let diff : Map<string, Status.Difference> =
+        let diff: Map<string, Status.Difference> =
             Status.compareObject leftJson rightJson (fun x -> x.Path)
             |> Map.filter (fun _ v ->
                 match v with
@@ -86,27 +86,30 @@ module Status =
                         //|| (le.LastWriteTime <> ri.LastWriteTime)
                         //|| (le.Length <> ri.Length)
                         le <> ri
-                | _ -> true
-            )
+                | _ -> true)
             |> Map.map (fun _ v ->
                 match v with
                 | Some _, Some ri ->
-                    { Status.Difference.Path = ri.Path;
-                      Status.Difference.IsContainer = ri.IsContainer;
-                      Status.Difference.Operation = Status.Modification }
+                    {
+                        Status.Difference.Path = ri.Path
+                        Status.Difference.IsContainer = ri.IsContainer
+                        Status.Difference.Operation = Status.Modification
+                    }
                 | Some le, None ->
-                    { Path = le.Path;
-                      IsContainer = le.IsContainer;
-                      Operation = Status.Deletion }
+                    {
+                        Path = le.Path
+                        IsContainer = le.IsContainer
+                        Operation = Status.Deletion
+                    }
                 | None, Some ri ->
-                    { Path = ri.Path;
-                      IsContainer = ri.IsContainer;
-                      Operation = Status.Creation }
-                | _ -> failwith "fail"
-            )
-        let diff =
-            diff
-            |> Map.values
+                    {
+                        Path = ri.Path
+                        IsContainer = ri.IsContainer
+                        Operation = Status.Creation
+                    }
+                | _ -> failwith "fail")
+
+        let diff = diff |> Map.values
         diff
 
 module Check =
@@ -118,8 +121,7 @@ module Check =
         if File.exists path |> not then
             failwith $"{path} not exists"
 
-let init path destination name =
-    Config.init path destination name
+let init path destination name = Config.init path destination name
 
 let appendJson p =
     match p |> String.endsWith ".json" with
@@ -129,21 +131,27 @@ let appendJson p =
 let add path (destination: string) (includeDir: string list) (exclude: string list) =
     if Directory.exists path |> not then
         failwith $"{path} not exists"
+
     logger.I $"path: {path} destination: {destination}"
     let destination = appendJson destination
     let fileList = Status.add path includeDir exclude
+
     let text =
         JsonSerializer.Serialize<Status.RelativePath seq>(fileList, Common.options)
+
     File.WriteAllText(destination, text, Encoding.UTF8)
 
 let compare left right destination =
     printfn $"left: {left} right: {right} destination: {destination}"
     let left = appendJson left
     let right = appendJson right
+
     if File.exists left |> not then
         failwith $"{left} not exists"
+
     if File.exists right |> not then
         failwith $"{right} not exists"
+
     let leftJson = fromPath left
     let rightJson = fromPath right
 
@@ -152,8 +160,7 @@ let compare left right destination =
     let diff = Status.compare leftJson rightJson
     logger.D $"diff: %A{diff}"
     // 寫入文件
-    let text =
-        JsonSerializer.Serialize<Status.Difference seq>(diff, Common.options)
+    let text = JsonSerializer.Serialize<Status.Difference seq>(diff, Common.options)
     logger.D $"destination: {destination}"
     File.WriteAllText(destination, text, Encoding.UTF8)
 
@@ -166,17 +173,21 @@ let export path difference destination =
     logger.D $"path: {path}"
     logger.D $"difference: {difference}"
     logger.D $"destination: {destination}"
+
     if Directory.exists path |> not then
         failwith $"{path} not exists"
+
     if File.exists difference |> not then
         failwith $"{difference} not exists"
     //printfn $"path: {path} difference: {difference} destination: {destination}"
     Directory.deleteIfExists destination true
     Directory.createDirectory destination
     let diff = diffFrom difference
+
     for i in diff do
         logger.I $"{i}"
         let destFile = destination +/ "data" +/ i.Path
+
         let createItem (i: Status.Difference) =
             if i.IsContainer then
                 Directory.createDirectory destFile
@@ -185,11 +196,10 @@ let export path difference destination =
                 Directory.createDirectory dir
                 //File.Copy(path +/ i.Path, destFile)
                 File.copyTo destFile true <| path +/ i.Path
+
         match i.Operation with
-        | Status.Operation.Creation ->
-            createItem i
-        | Status.Operation.Modification ->
-            createItem i
+        | Status.Operation.Creation -> createItem i
+        | Status.Operation.Modification -> createItem i
         | Status.Operation.Deletion -> ()
     //File.Copy(difference, destination +/ "diff.json")
     File.copyTo <| destination +/ "diff.json" <| true <| difference
@@ -200,21 +210,25 @@ let merge path destination =
     Check.dir <| path +/ "data"
     Check.file <| path +/ "diff.json"
     let diff = diffFrom <| path +/ "diff.json"
+
     for i in diff do
         logger.I $"{i}"
         // 目標路徑
         let destPath = destination +/ i.Path
         // 源路徑
         let srcPath = path +/ "data" +/ i.Path
+
         let copyFile srcPath (destPath: string) =
             let dir = Path.GetDirectoryName destPath
             Directory.createDirectory dir
             File.Copy(srcPath, destPath)
+
         let creationOrModification (i: Status.Difference) =
             if i.IsContainer then
                 Directory.createDirectory destPath
             else
                 copyFile srcPath destPath
+
         match i.Operation with
         | Status.Operation.Creation ->
             try
@@ -226,6 +240,7 @@ let merge path destination =
             | _ -> ()
         | Status.Operation.Modification ->
             let destIsDir = Directory.exists destPath
+
             match i.IsContainer, destIsDir with
             | true, false ->
                 File.delete destPath
@@ -234,28 +249,26 @@ let merge path destination =
                 try
                     File.delete destPath
                     copyFile srcPath destPath
-                with _ -> ()
+                with _ ->
+                    ()
             | false, true ->
                 Directory.delete destPath true
                 copyFile srcPath destPath
             | _ -> failwith $"can not"
         | Status.Operation.Deletion ->
             let destIsDir = Directory.exists destPath
+
             try
                 match i.IsContainer, destIsDir with
-                | true, true ->
-                        Directory.delete destPath true
-                | false, false ->
-                    File.deleteIfExists destPath
-                | _, true ->
-                    Directory.delete destPath true
-                | _, false ->
-                    File.deleteIfExists destPath
+                | true, true -> Directory.delete destPath true
+                | false, false -> File.deleteIfExists destPath
+                | _, true -> Directory.delete destPath true
+                | _, false -> File.deleteIfExists destPath
                 //| _ -> failwith $"can not"
-            with _ -> ()
+            with _ ->
+                ()
 
-let writeAllText (path: string) (contents: string) =
-    File.WriteAllText(path, contents)
+let writeAllText (path: string) (contents: string) = File.WriteAllText(path, contents)
 
 let testPrepare path destination =
     if Directory.exists path |> not then
@@ -291,8 +304,8 @@ let testPrepare path destination =
 
     copyDirectory src dest
 
-    let status1 =  destination +/ "1.json"
-    let status2 =  destination +/ "2.json"
+    let status1 = destination +/ "1.json"
+    let status2 = destination +/ "2.json"
 
     File.deleteIfExists status1
     File.deleteIfExists status2
@@ -302,12 +315,11 @@ let equal src dest =
     let destStatus = Status.add dest [] []
     let diff = Status.compare srcStatus destStatus
     logger.D $"diff: %A{diff}"
+
     let mapTests =
-        Expecto.Tests.test "map test" {
-            Expect.equal (Seq.isEmpty diff) true ""
-        }
-    runTestsWithCLIArgs [] Array.empty mapTests
-    |> ignore
+        Expecto.Tests.test "map test" { Expect.equal (Seq.isEmpty diff) true "" }
+
+    runTestsWithCLIArgs [] Array.empty mapTests |> ignore
 
 let testUpdate path destination =
     let src = destination +/ "src"
@@ -365,7 +377,7 @@ let test path destination =
     compare status1 status2 diff
 
     //let exportPath = destination +/ "export" "diff"
-    let exportPath =  destination +/ "DirStatus" +/ "Step1" +/ "export"
+    let exportPath = destination +/ "DirStatus" +/ "Step1" +/ "export"
 
     // 導出變更包
     export src diff exportPath

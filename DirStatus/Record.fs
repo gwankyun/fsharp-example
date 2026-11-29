@@ -10,17 +10,19 @@ open System.IO.Hashing
 open System.Collections.Generic
 
 module Record =
-    type FileEntry = {
-        Path: string
-        Size: int64
-        MTimeUtc: DateTime
-        Hash: string option
-    }
+    type FileEntry =
+        {
+            Path: string
+            Size: int64
+            MTimeUtc: DateTime
+            Hash: string option
+        }
 
-    type Dir = {
-        PathEntry: string
-        // MTimeUtc: DateTime
-    }
+    type Dir =
+        {
+            PathEntry: string
+            // MTimeUtc: DateTime
+        }
 
     type Entry =
         | File of FileEntry
@@ -50,18 +52,18 @@ module Record =
 
     /// 階段A收集的文件元數據：列舉當下就拿到 Size/MTime，階段B不必再逐檔 stat。
     [<Struct>]
-    type FileMeta = {
-        Path: string
-        Size: int64
-        MTimeUtc: DateTime
-    }
+    type FileMeta =
+        {
+            Path: string
+            Size: int64
+            MTimeUtc: DateTime
+        }
 
     let jsonToMap p =
         let text = File.ReadAllText(p, Encoding.UTF8)
         JsonSerializer.Deserialize<Map<string, Entry>>(text, Common.options)
 
-    let relativePath root path =
-        Path.GetRelativePath(root, path)
+    let relativePath root path = Path.GetRelativePath(root, path)
 
     let computeFileXxh128 (filePath: string) : string option =
         try
@@ -71,8 +73,8 @@ module Record =
             let hashBytes = xxh.GetHashAndReset()
             let hexStr = BitConverter.ToString(hashBytes).Replace("-", "").ToLowerInvariant()
             Some hexStr
-        with
-        | _ -> None
+        with _ ->
+            None
 
     /// --exclude 只接受「相對於 --path 的目錄路徑」。
     /// a、a\b 都收，a/b 也當成 a\b；結尾的斜線和開頭的 .\ 只是同一條路徑的另一種寫法，吸收掉。
@@ -80,12 +82,15 @@ module Record =
     let normalizeExclude (e: string) : string =
         let sep = Path.DirectorySeparatorChar
         let replaced = e.Replace('/', sep)
+
         let stripped =
             match replaced.StartsWith("." + string sep) with
             | true -> replaced.Substring 2
             | false -> replaced
+
         let body = stripped.TrimEnd sep
         let hint = $"請寫相對於 --path 的目錄路徑，例如 .git 或 a{sep}b"
+
         if body = "" || body = "." then
             failwith $"exclude 不能是空的或 \".\"：{e}（{hint}）"
         elif Path.IsPathRooted body || body.Contains ":" then
@@ -103,17 +108,21 @@ module Record =
     let excludeToKeepDir (excludeDir: string list) : (string -> bool) * (unit -> unit) =
         let excluded =
             HashSet<string>(excludeDir |> Seq.map normalizeExclude, StringComparer.OrdinalIgnoreCase)
+
         let hit = HashSet<string>(StringComparer.OrdinalIgnoreCase)
+
         let keepDir (d: string) =
             match excluded.Contains d with
             | true ->
                 hit.Add d |> ignore
                 false
             | false -> true
+
         let report () =
             for e in excluded do
                 if not <| hit.Contains e then
                     logger.W $"exclude 本次列舉未命中任何目錄：{e}"
+
         keepDir, report
 
     // AI生成：改為「先收集再處理」兩階段——第一階段只走目錄樹收集路徑（純元數據，便宜），
@@ -131,11 +140,14 @@ module Record =
             let files = ResizeArray<FileMeta>()
             let stack = Stack<string>()
             stack.Push(rootPath)
+
             while stack.Count > 0 do
                 let currentDir = stack.Pop()
+
                 try
                     dirs.Add currentDir
                     let subDirs = ResizeArray<string>()
+
                     for fsi in DirectoryInfo(currentDir).EnumerateFileSystemInfos() do
                         match fsi with
                         | :? DirectoryInfo as d ->
@@ -144,11 +156,12 @@ module Record =
                             if keepDir (relaPath p) then
                                 subDirs.Add p
                         | :? FileInfo as f ->
-                            files.Add {
-                                Path = f.FullName
-                                Size = f.Length
-                                MTimeUtc = f.LastWriteTimeUtc
-                            }
+                            files.Add
+                                {
+                                    Path = f.FullName
+                                    Size = f.Length
+                                    MTimeUtc = f.LastWriteTimeUtc
+                                }
                         | _ -> ()
                     // 反著 push，讓 Stack 彈出的順序和原本 Seq.rev 的結果一致
                     for i = subDirs.Count - 1 downto 0 do
@@ -158,35 +171,37 @@ module Record =
                 | _ -> ()
 
             for d in dirs do
-                yield Dir {
-                    PathEntry = relaPath d
-                }
+                yield Dir { PathEntry = relaPath d }
 
             // 階段B：逐文件算哈希（貴的部分），帶節流進度
             let progress = Progress.over files.Count "scan"
+
             for file in files do
                 try
                     // key 要和 pathToMap 存的 Entry.path 一致：相對 root 的路徑
                     let rel = relaPath file.Path
                     progress rel
                     let e = Map.tryFind rel cache
+
                     let h =
                         match e with
-                        | Some (File {
-                            Size = s
-                            MTimeUtc = t
-                            Hash = Some ha
-                            }) when (file.Size, file.MTimeUtc) = (s, t) ->
-                            Some ha
+                        | Some(File {
+                                        Size = s
+                                        MTimeUtc = t
+                                        Hash = Some ha
+                                    }) when (file.Size, file.MTimeUtc) = (s, t) -> Some ha
                         | _ -> computeFileXxh128 file.Path
-                    yield File {
-                        Path = rel
-                        Size = file.Size
-                        MTimeUtc = file.MTimeUtc
-                        Hash = h
-                    }
-                with
-                | _ -> ()
+
+                    yield
+                        File
+                            {
+                                Path = rel
+                                Size = file.Size
+                                MTimeUtc = file.MTimeUtc
+                                Hash = h
+                            }
+                with _ ->
+                    ()
         }
 
     // 複製整棵目錄樹。骨架和 scan 一樣：棧 + 下鑽前過濾。
@@ -195,6 +210,7 @@ module Record =
         let relaPath = relativePath src
         let stack = Stack<string>()
         stack.Push src
+
         while stack.Count > 0 do
             let currentDir = stack.Pop()
 
@@ -206,48 +222,47 @@ module Record =
                 |> Seq.filter (fun x -> keepDir (relaPath x))
                 |> Seq.rev
                 |> List.ofSeq
-            for d in subDirs do stack.Push d
+
+            for d in subDirs do
+                stack.Push d
 
             for f in Directory.EnumerateFiles(currentDir) do
                 let target = Path.Combine(dst, relaPath f)
                 File.Copy(f, target, true)
-                File.SetLastWriteTimeUtc(target, File.GetLastWriteTimeUtc f)   // File.Copy 不保留 mtime
+                File.SetLastWriteTimeUtc(target, File.GetLastWriteTimeUtc f) // File.Copy 不保留 mtime
 
     let add path cache keepDir =
         let s = scan path cache keepDir
-        let m =
-            s
-            |> Seq.map (fun x -> Entry.path x, x)
-            |> Map.ofSeq
+        let m = s |> Seq.map (fun x -> Entry.path x, x) |> Map.ofSeq
         m
 
     let predAddFile k (l, r) =
         match l, r with
-        | Some (File li), Some (File ri) when li <> ri ->
+        | Some(File li), Some(File ri) when li <> ri ->
             // 都是文件且已修改
             true
-        | Some (Dir _), Some (File ri) ->
+        | Some(Dir _), Some(File ri) ->
             // 從目錄變成文件
             true
-        | None, Some (File ri) ->
+        | None, Some(File ri) ->
             // 新增文件
             true
         | _ -> false
 
     let predAddDir k (l, r) =
         match l, r with
-        | None, Some (Dir _) -> true
-        | Some (File _), Some (Dir _) -> true
+        | None, Some(Dir _) -> true
+        | Some(File _), Some(Dir _) -> true
         | _ -> false
 
     let predRemoveDir k (l, r) =
         match l, r with
-        | Some (Dir _), None -> true
+        | Some(Dir _), None -> true
         | _ -> false
 
     let predRemoveFile k (l, r) =
         match l, r with
-        | Some (File _), None -> true
+        | Some(File _), None -> true
         | _ -> false
 
     /// 給 Map.compareGroup 的第二個返回值用：那裡的鍵是「兩邊都有」，

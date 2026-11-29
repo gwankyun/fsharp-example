@@ -33,6 +33,7 @@ type MainArgs =
     | [<NoPrefix>] Merge of ParseResults<Args.MergeArgs>
     | [<NoPrefix>] Equal of ParseResults<Args.EqualArgs>
     | [<NoPrefix>] Update of ParseResults<Args.UpdateArgs>
+    | [<NoPrefix>] List of ParseResults<Args.ListArgs>
     | Version
 
     interface IArgParserTemplate with
@@ -58,29 +59,29 @@ type MainArgs =
             | Merge _ -> Args.CmdText.merge
             | Equal _ -> Args.CmdText.equal
             | Update _ -> Args.CmdText.update
+            | List _ -> Args.CmdText.list
 
 module Parse =
     let add (results: ParseResults<Legacy.AddArgs>) =
         let name = results.TryGetResult(Legacy.AddArgs.Name)
         let path = results.TryGetResult(Legacy.AddArgs.Path)
         let dest = results.TryGetResult(Legacy.AddArgs.Destination)
+
         let includeDir =
-            results.TryGetResult(Legacy.AddArgs.Include)
-            |> Option.defaultValue []
-        let exclude =
-            results.TryGetResult(Legacy.AddArgs.Exclude)
-            |> Option.defaultValue []
+            results.TryGetResult(Legacy.AddArgs.Include) |> Option.defaultValue []
+
+        let exclude = results.TryGetResult(Legacy.AddArgs.Exclude) |> Option.defaultValue []
+
         match name, path, dest with
         | Some n, _, Some d ->
             let config = Config.tryGet n
+
             match config with
             | Some c ->
                 let dest = c.Destination +/ "status" +/ d
                 DirStatus.add c.Path dest c.Include c.Exclude
-            | None ->
-                failwith $"未能找到{n}配置"
-        | _, Some p, Some d ->
-            DirStatus.add p d includeDir exclude
+            | None -> failwith $"未能找到{n}配置"
+        | _, Some p, Some d -> DirStatus.add p d includeDir exclude
         | _ -> failwith "參數錯誤"
 
     let xadd (results: ParseResults<Legacy.XAddArgs>) =
@@ -95,10 +96,12 @@ module Parse =
         logger.I $"excludeDir: {exc}"
         // 早點驗證 --exclude 的形狀：寫錯就立刻報錯，不要等掃完才發現
         let keepDir, report = Record.excludeToKeepDir exc
+
         let prevMap =
             match prev with
             | Some p -> Record.jsonToMap p
             | None -> Map.empty
+
         match path with
         | Some p ->
             let path = p
@@ -108,7 +111,7 @@ module Parse =
             | Some d ->
                 let sw = Stopwatch.StartNew()
                 let m = Record.add path prevMap keepDir
-                report ()   // Map.ofSeq 已完整枚舉，這裡報未命中才準
+                report () // Map.ofSeq 已完整枚舉，這裡報未命中才準
                 let text = JsonSerializer.Serialize<Map<string, Record.Entry>>(m, Common.options)
                 File.WriteAllText(d, text, Encoding.UTF8)
                 sw.Stop()
@@ -141,6 +144,7 @@ module Parse =
         let dest = results.TryGetResult(Legacy.XCompareArgs.Destination)
 
         let toSet = Map.keys >> Set.ofSeq
+
         let createDirFor (dest: string) =
             let targetDir = Path.GetDirectoryName(dest)
             Directory.CreateDirectory(targetDir) |> ignore
@@ -202,17 +206,17 @@ module Parse =
                 File.Copy(ri, statusFile, true)
             | _ -> ()
         | _ -> ()
+
         ()
 
     let depth (n: string) =
         //String.split ["\\"] n
-        n.Split("\\", StringSplitOptions.RemoveEmptyEntries)
-        |> Array.length
+        n.Split("\\", StringSplitOptions.RemoveEmptyEntries) |> Array.length
 
     module Sort =
         let addItem x = depth x, x
 
-        let removeItem x = - depth x, x
+        let removeItem x = -depth x, x
 
     /// path 合併到 dest
     let xmerge (results: ParseResults<Legacy.XMergeArgs>) =
@@ -222,21 +226,23 @@ module Parse =
         let dest = results.TryGetResult(Legacy.XMergeArgs.Destination)
         /// 緩存
         let prev = results.TryGetResult(Legacy.XMergeArgs.Previous)
+
         let excludeDir =
-            results.TryGetResult(Legacy.XMergeArgs.Exclude)
-            |> Option.defaultValue []
+            results.TryGetResult(Legacy.XMergeArgs.Exclude) |> Option.defaultValue []
+
         let keepDir, report = Record.excludeToKeepDir excludeDir
+
         let prevMap =
             match prev with
             | Some p -> Record.jsonToMap p
             | None -> Map.empty
+
         match path, dest with
         | Some p, Some d ->
             let destStatus = Record.add d prevMap keepDir // 目標狀態
             report ()
             let pathStatus = Record.jsonToMap (p +/ "status.json")
-            let compareResult =
-                Map.compare destStatus pathStatus
+            let compareResult = Map.compare destStatus pathStatus
             //let depth (n: string) =
             //    //String.split ["\\"] n
             //    n.Split("\\", StringSplitOptions.RemoveEmptyEntries)
@@ -245,10 +251,7 @@ module Parse =
                 let da = depth a
                 let db = depth b
                 let cmp = compare da db
-                if cmp <> 0 then
-                    cmp
-                else
-                    compare a b
+                if cmp <> 0 then cmp else compare a b
                 //compare (getDepth a) (getDepth b)
             //let topSort
             let fromButtom a b =
@@ -256,34 +259,35 @@ module Parse =
                 let da = depth a
                 let db = depth b
                 let cmp = compare db da
-                if cmp <> 0 then
-                    cmp
-                else
-                    compare a b
+                if cmp <> 0 then cmp else compare a b
+
             let addDir =
                 compareResult
                 |> Map.filter Record.predAddDir
                 |> Map.keys
                 //|> Seq.sortWith fromTop
                 |> Seq.sortBy (fun x -> depth x, x) // 由淺到深
+
             let addFile =
                 compareResult
                 |> Map.filter Record.predAddFile
                 |> Map.keys
                 //|> Seq.sortWith fromTop
                 |> Seq.sortBy (fun x -> depth x, x) // 由淺到深
+
             let removeDir =
                 compareResult
                 |> Map.filter Record.predRemoveDir
                 |> Map.keys
                 //|> Seq.sortWith fromButtom
-                |> Seq.sortBy (fun x -> - (depth x), x)
+                |> Seq.sortBy (fun x -> -(depth x), x)
+
             let removeFile =
                 compareResult
                 |> Map.filter Record.predRemoveFile
                 |> Map.keys
                 //|> Seq.sortWith fromButtom
-                |> Seq.sortBy (fun x -> - (depth x), x)
+                |> Seq.sortBy (fun x -> -(depth x), x)
             // 開始操作。順序：建目錄（淺→深）→ 放檔案 → 刪檔案 → 刪目錄（深→淺），
             // 四個清單上面都排好了：建目錄要父先於子，刪目錄要子先於父（不然父目錄非空刪不掉）。
             for i in addDir do
@@ -291,6 +295,7 @@ module Parse =
                 // (Some File, Some Dir)：dest 這格躺著一個檔案，CreateDirectory 會拋，先清掉
                 File.deleteIfExists target
                 Directory.CreateDirectory(target) |> ignore
+
             for i in addFile do
                 let target = d +/ i
                 // (Some Dir, Some File)：dest 這格是一個目錄，File.Copy 會拋，先清掉
@@ -300,12 +305,15 @@ module Parse =
                 File.Copy(p +/ "data" +/ i, target, true)
                 // File.Copy 不保留修改時間，不補回來的話之後 xadd 會把整棵樹看成「全改過」
                 match Map.tryFind i pathStatus with
-                | Some (Record.File f) -> File.SetLastWriteTimeUtc(target, f.MTimeUtc)
+                | Some(Record.File f) -> File.SetLastWriteTimeUtc(target, f.MTimeUtc)
                 | _ -> ()
+
             for i in removeFile do
                 File.deleteIfExists <| d +/ i
+
             for i in removeDir do
                 Directory.deleteIfExists (d +/ i) true
+
             ()
         | _ -> ()
 
@@ -314,8 +322,7 @@ module Parse =
             Directory.createDirectoryFor file
             File.writeAllTextEncoding file "" Encoding.UTF8
 
-        let deleteFile file =
-            File.deleteIfExists file
+        let deleteFile file = File.deleteIfExists file
 
         let updateFile file content =
             Directory.createDirectoryFor file
@@ -324,20 +331,13 @@ module Parse =
 
         // 差異計算：純函數，返回 (新增, 修改, 刪除) 三個列表
         let diffCompare (s1: Map<string, Record.Entry>) (s2: Map<string, Record.Entry>) =
-            let addItem, updateItem, deleteItem =
-                Map.compareGroup s1 s2
+            let addItem, updateItem, deleteItem = Map.compareGroup s1 s2
 
             let addResult =
-                addItem
-                |> Map.toSeq
-                |> Seq.sortBy (fst >> Sort.addItem)
-                |> List.ofSeq
+                addItem |> Map.toSeq |> Seq.sortBy (fst >> Sort.addItem) |> List.ofSeq
 
             let deleteResult =
-                deleteItem
-                |> Map.toSeq
-                |> Seq.sortBy (fst >> Sort.removeItem)
-                |> List.ofSeq
+                deleteItem |> Map.toSeq |> Seq.sortBy (fst >> Sort.removeItem) |> List.ofSeq
 
             let updateResult =
                 updateItem
@@ -444,8 +444,7 @@ module Parse =
         module Status =
             /// 目錄至狀態
             let create path (cache: Map<string, Record.Entry>) (ignoreList: string list) =
-                Record.add path cache (fun x ->
-                    not <| List.contains x ignoreList)
+                Record.add path cache (fun x -> not <| List.contains x ignoreList)
 
             let write (status: Map<string, Record.Entry>) path =
                 let contents = JsonSerializer.Serialize(status, Common.options)
@@ -466,8 +465,7 @@ module Parse =
             let diffPath = diffBase +/ "data"
 
             // AI生成：複製走節流進度（小總量逐項，大總量每秒一行）
-            let copyProgress =
-                Progress.over (addResult.Length + updateResult.Length) "diff"
+            let copyProgress = Progress.over (addResult.Length + updateResult.Length) "diff"
 
             // 添加
             for (i, e) in addResult do
@@ -475,11 +473,10 @@ module Parse =
                 let source = dir_1 +/ i
                 let target = diffPath +/ i
                 Directory.createDirectoryFor target
+
                 match e with
-                | Record.File { Path = _ } ->
-                    File.copy source target true
-                | Record.Dir { PathEntry = _ } ->
-                    Directory.createDirectory target
+                | Record.File { Path = _ } -> File.copy source target true
+                | Record.Dir { PathEntry = _ } -> Directory.createDirectory target
 
             // 修改，需要根據原來是甚麼類型來操作：
             // 從文件變成目錄，先刪掉原來的文件；
@@ -490,6 +487,7 @@ module Parse =
                 let source = dir_1 +/ i
                 let target = diffPath +/ i
                 Directory.createDirectoryFor target
+
                 match e with
                 | Record.File { Path = _; MTimeUtc = lwt }, Record.File { Path = _ } ->
                     // 文件就直接替換
@@ -512,14 +510,18 @@ module Parse =
             // 刪除可以生成列表
             // AI生成：刪除列表走節流進度
             let delProgress = Progress.over deleteResult.Length "diff-delete"
+
             for i in deleteResult do
                 delProgress (fst i)
 
             // 寫入到本地
             let deleteFile =
                 JsonSerializer.Serialize(deleteResult |> List.map fst, Common.options)
-            File.writeAllTextEncoding <| diffBase +/ "deletion.json"
-            <| deleteFile <| Encoding.UTF8
+
+            File.writeAllTextEncoding
+            <| diffBase +/ "deletion.json"
+            <| deleteFile
+            <| Encoding.UTF8
 
             addResult, updateResult, deleteResult
 
@@ -534,21 +536,23 @@ module Parse =
                 |> Seq.map snd
                 |> Seq.sortBy (fun x ->
                     let p = Record.Entry.path x
-                    depth p, p
-                    )
+                    depth p, p)
                 |> List.ofSeq
+
             let copyProgress = Progress.over status.Length "merge"
+
             for i in status do
                 let p = Record.Entry.path i
                 copyProgress p
                 let target = dest +/ p
+
                 match i with
                 | Record.File { Path = p; MTimeUtc = lwt } ->
                     Directory.createDirectoryFor target
                     Directory.deleteIfExists target true
                     File.copy (data +/ p) target true
                     File.setLastWriteTimeUtc target lwt
-                | Record.Dir { PathEntry = p; } ->
+                | Record.Dir { PathEntry = p } ->
                     File.deleteIfExists target
                     Directory.createDirectory target
             // 讀刪除部分
@@ -557,19 +561,21 @@ module Parse =
             let deleteList = JsonSerializer.Deserialize<string list>(content, Common.options)
             // AI生成：刪除走節流進度
             let delProgress = Progress.over deleteList.Length "merge-delete"
+
             for i in deleteList do
                 delProgress i
                 let target = dest +/ i
                 Directory.deleteIfExists target true
                 File.deleteIfExists target
 
-        type Config = {
-            //Name: string
-            Path: string
-            //Destination: string
-            Include: string list
-            Exclude: string list
-        }
+        type Config =
+            {
+                //Name: string
+                Path: string
+                //Destination: string
+                Include: string list
+                Exclude: string list
+            }
 
         let equal dir_1 dir_2 inList exList =
             let s1 = Status.create dir_1 Map.empty exList
@@ -578,19 +584,22 @@ module Parse =
             a, u, d
 
         module X =
-            let configPath = 
+            // 讀取配置文件的路徑
+            let configPath =
                 let userPath = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
                 let dirStatusPath = userPath +/ "DirStatus"
                 dirStatusPath +/ "xconfig.json"
 
             let writeConfig (configMap: Map<string, Config>) =
-                let json = JsonSerializer.Serialize(
-                        configMap, Common.options)
+                let json = JsonSerializer.Serialize(configMap, Common.options)
                 File.writeAllTextEncoding configPath json Encoding.UTF8
 
+            // 讀取配置文件，返回 Map<string, Config>
             let readConfig () =
                 let json = File.readAllTextEncoding configPath Encoding.UTF8
-                let configDataMap = JsonSerializer.Deserialize<Map<string, Config>>(json, Common.options)
+
+                let configDataMap =
+                    JsonSerializer.Deserialize<Map<string, Config>>(json, Common.options)
                 //logger.I $"config: %A{configDataMap}"
                 configDataMap
 
@@ -621,14 +630,15 @@ module Parse =
 
                 logger.I $"configPath: {configPath}"
 
-                let config : Config = {
-                    Path = path
-                    Include = includeList
-                    Exclude = excludeList
-                }
+                let config: Config =
+                    {
+                        Path = path
+                        Include = includeList
+                        Exclude = excludeList
+                    }
 
                 if File.exists configPath |> not then
-                    writeConfig <| Map [(name, config);]
+                    writeConfig <| Map [ (name, config) ]
                 else // 已存在就讀回來
                     let currentConfig = readConfig ()
                     // 添加到全局配置
@@ -644,25 +654,46 @@ module Parse =
                 let dirStatusPath = userPath +/ "DirStatus" +/ name
                 config, dirStatusPath
 
+            let private enumerateFiles (p: string) = DirectoryInfo(p).EnumerateFiles()
+
+            let list name =
+                logger.I $"name: %A{name}"
+
+                match name with
+                | Some n ->
+                    let _, p = getConfigPath n
+                    logger.I $"config: %A{p}"
+                    // 列出有多少版本
+                    for i in
+                        enumerateFiles p
+                        |> Seq.filter (fun f -> f.Name <> "cache.json")
+                        |> Seq.sortByDescending (_.LastWriteTimeUtc) do
+                        let fileName = i.Name
+                        logger.I $"fileName: %A{fileName}"
+                | None ->
+                    let m = readConfig ()
+
+                    for kv in m do
+                        logger.I $"config: {kv.Key} -> {kv.Value.Path}"
+
             let add name version =
                 let config, dirStatusPath = getConfigPath name
 
                 // 緩存
                 let cachePath = dirStatusPath +/ "cache.json"
+
                 let cache =
                     match File.exists <| cachePath with
-                    | true ->
-                        Status.read <| cachePath
+                    | true -> Status.read <| cachePath
                     | false -> Map.empty
 
-                let s =
-                    Status.create <| config.Path <| cache <| config.Exclude
+                let s = Status.create <| config.Path <| cache <| config.Exclude
 
                 let versionPath = dirStatusPath +/ $"{version}.json"
 
                 // 寫入本地
                 Status.write s versionPath
-                Status.write s  cachePath
+                Status.write s cachePath
 
                 versionPath
 
@@ -686,8 +717,10 @@ module Parse =
                     match Path.IsPathFullyQualified left with
                     | true -> left
                     | false -> dirStatusPath +/ $"{left}.json"
+
                 if Path.IsPathFullyQualified right then
                     failwith "--right 只支持版本名：新狀態必須是本機配置目錄裡的版本"
+
                 let newJson = dirStatusPath +/ $"{right}.json"
 
                 xDiff newJson oldJson config.Path dest |> ignore
@@ -695,32 +728,34 @@ module Parse =
             let merge diffPath (destPath: string) =
                 let destPath =
                     match Path.isPathFullyQualified destPath with
-                        | true -> destPath
-                        | false ->
-                            let config, _ = getConfigPath destPath
-                            config.Path
+                    | true -> destPath
+                    | false ->
+                        let config, _ = getConfigPath destPath
+                        config.Path
                 // failwith $"destPath: %s{destPath}"
                 xMerge diffPath destPath
 
             let equal left right includeList excludeList =
-                let a, u, d =
-                    xEqual left right includeList excludeList
+                let a, u, d = xEqual left right includeList excludeList
+
                 let uCheck =
                     u
                     |> Map.toSeq
                     |> Seq.map snd
-                    |> Seq.exists (fun (a, b) ->
-                        not <| Record.Entry.equal a b)
+                    |> Seq.exists (fun (a, b) -> not <| Record.Entry.equal a b)
+
                 a |> Map.isEmpty && d |> Map.isEmpty && not uCheck
 
     let xtest (results: ParseResults<Legacy.XTestArgs>) =
         let path = results.TryGetResult(Legacy.XTestArgs.Path)
         logger.I $"path: {path}"
+
         let mapTests =
             test "map test" {
                 let userPath = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
 
                 let dirStatusPath = userPath +/ "DirStatus"
+
                 if Directory.exists dirStatusPath |> not then
                     Directory.createDir dirStatusPath
 
@@ -745,23 +780,21 @@ module Parse =
 
                 Record.copyTree dir_1 dir_2 (fun _ -> true)
 
-                let addItem, updateItem, deleteItem =
-                    Test.updateDir dir_1
+                let addItem, updateItem, deleteItem = Test.updateDir dir_1
 
-                let s1 = Test.Status.create dir_1 Map.empty ["Step15"]
+                let s1 = Test.Status.create dir_1 Map.empty [ "Step15" ]
                 let s2 = Test.Status.create dir_2 Map.empty []
 
                 // s1與s2應該轉成json
                 let s1Path = @"d:\test\status\s1.json"
                 let s2Path = @"d:\test\status\s2.json"
-                Test.Status.write s1 s1Path 
+                Test.Status.write s1 s1Path
                 Test.Status.write s2 s2Path
 
                 let diffBase = @"d:\test\tutorial_diff"
                 Directory.deleteIfExists diffBase true
 
-                let addResult, updateResult, deleteResult =
-                    Test.diff s1Path s2Path dir_1 diffBase
+                let addResult, updateResult, deleteResult = Test.diff s1Path s2Path dir_1 diffBase
 
                 Expect.equal (addResult |> List.map fst) addItem "add"
 
@@ -772,7 +805,7 @@ module Parse =
                 // 應用
                 Test.merge diffBase dir_2
 
-                let a, u, d = Test.equal dir_1 dir_2 [] ["Step15"]
+                let a, u, d = Test.equal dir_1 dir_2 [] [ "Step15" ]
 
                 Expect.equal a Map.empty "add"
                 Expect.equal d Map.empty "delete"
@@ -783,8 +816,7 @@ module Parse =
                     u
                     |> Map.toSeq
                     |> Seq.map snd
-                    |> Seq.exists (fun (a, b) ->
-                        not <| Record.Entry.equal a b)
+                    |> Seq.exists (fun (a, b) -> not <| Record.Entry.equal a b)
 
                 Expect.equal uCheck false "update"
 
@@ -792,7 +824,7 @@ module Parse =
                 let testApi () =
                     let dir_1, dir_2 = createTestDir @"d:\test\tutorial"
 
-                    Test.X.init "xtest-1" dir_1 [] ["Step15"]
+                    Test.X.init "xtest-1" dir_1 [] [ "Step15" ]
                     Test.X.init "xtest-2" dir_2 [] []
 
                     // 修改dir_1
@@ -818,13 +850,16 @@ module Parse =
                     // 測試
                     let b2 = Test.X.add "xtest-2" "b2"
 
-                    let result = Test.X.equal a2 b2 [] ["Step15"]
+                    let result = Test.X.equal a2 b2 [] [ "Step15" ]
 
                     Expect.equal result true "result"
 
                     let testCache () =
-                        Test.X.init "CMake" "D:/repos/CMake/Help" []
-                            [".git"; "build"; "build-clang-mingw"; ".claude"; ".kilo"]
+                        Test.X.init
+                            "CMake"
+                            "D:/repos/CMake/Help"
+                            []
+                            [ ".git"; "build"; "build-clang-mingw"; ".claude"; ".kilo" ]
 
                         let sw = Stopwatch.StartNew()
                         let _ = Test.X.add "CMake" "1"
@@ -839,29 +874,30 @@ module Parse =
                     // testCache ()
 
                     ()
+
                 testApi ()
             }
-        runTestsWithCLIArgs [] Array.empty mapTests
-        |> ignore
+
+        runTestsWithCLIArgs [] Array.empty mapTests |> ignore
 
     let compare (results: ParseResults<Legacy.CompareArgs>) =
         let name = results.TryGetResult(Legacy.CompareArgs.Name)
         let left = results.TryGetResult(Legacy.CompareArgs.Left)
         let right = results.TryGetResult(Legacy.CompareArgs.Right)
         let dest = results.TryGetResult(Legacy.CompareArgs.Destination)
+
         match name, left, right, dest with
         | Some n, Some le, Some ri, Some d ->
             let config = Config.tryGet n
+
             match config with
             | Some c ->
                 let left = c.Destination +/ "status" +/ le
                 let right = c.Destination +/ "status" +/ ri
                 let d = c.Destination +/ "diff" +/ d
                 DirStatus.compare left right d
-            | None ->
-                failwith $"未能找到{n}配置"
-        | None, Some le, Some ri, Some d ->
-            DirStatus.compare le ri d
+            | None -> failwith $"未能找到{n}配置"
+        | None, Some le, Some ri, Some d -> DirStatus.compare le ri d
         | _ -> ()
 
     let export (results: ParseResults<Legacy.ExportArgs>) =
@@ -869,161 +905,130 @@ module Parse =
         let path = results.TryGetResult(Legacy.ExportArgs.Path)
         let dest = results.TryGetResult(Legacy.ExportArgs.Destination)
         let diff = results.GetResult(Legacy.ExportArgs.Difference)
+
         match name, path, dest with
         | Some n, _, Some d ->
             let config = Config.tryGet n
+
             match config with
             | Some c ->
                 let diff = c.Destination +/ "diff" +/ diff
                 let dest = c.Destination +/ "export" +/ d
                 DirStatus.export c.Path diff dest
-            | None ->
-                failwith $"未能找到{n}配置"
+            | None -> failwith $"未能找到{n}配置"
         | Some n, _, None -> // 不指定-d就和--diff一樣
             let config = Config.tryGet n
+
             match config with
             | Some c ->
                 let dest = c.Destination +/ "export" +/ diff
                 let diff = c.Destination +/ "diff" +/ diff
                 DirStatus.export c.Path diff dest
-            | None ->
-                failwith $"未能找到{n}配置"
-        | None, Some p, Some d ->
-            DirStatus.export p diff d
+            | None -> failwith $"未能找到{n}配置"
+        | None, Some p, Some d -> DirStatus.export p diff d
         | _ -> ()
 
 module Cmd =
     let init (results: ParseResults<Args.InitArgs>) =
-        let name =
-            results.GetResult(Args.InitArgs.Name, "")
-        let path =
-            results.GetResult(Args.InitArgs.Path, "")
-        let includePath =
-            results.GetResult(Args.InitArgs.IncludePath, [])
-        let excludePath =
-            results.GetResult(Args.InitArgs.ExcludePath, [])
+        let name = results.GetResult(Args.InitArgs.Name, "")
+        let path = results.GetResult(Args.InitArgs.Path, "")
+        let includePath = results.GetResult(Args.InitArgs.IncludePath, [])
+        let excludePath = results.GetResult(Args.InitArgs.ExcludePath, [])
         Parse.Test.X.init name path includePath excludePath
 
     let add (results: ParseResults<Args.AddArgs>) =
-        let name =
-            results.GetResult(Args.AddArgs.Name, "")
-        let version =
-            results.GetResult(Args.AddArgs.Version, "")
+        let name = results.GetResult(Args.AddArgs.Name, "")
+        let version = results.GetResult(Args.AddArgs.Version, "")
         Parse.Test.X.add name version
 
     let diff (results: ParseResults<Args.DiffArgs>) =
-        let name =
-            results.GetResult(Args.DiffArgs.Name, "")
-        let left =
-            results.GetResult(Args.DiffArgs.Left, "")
-        let right =
-            results.GetResult(Args.DiffArgs.Right, "")
-        let dest =
-            results.GetResult(Args.DiffArgs.Destination, "")
+        let name = results.GetResult(Args.DiffArgs.Name, "")
+        let left = results.GetResult(Args.DiffArgs.Left, "")
+        let right = results.GetResult(Args.DiffArgs.Right, "")
+        let dest = results.GetResult(Args.DiffArgs.Destination, "")
         Parse.Test.X.diff name left right dest
 
     let merge (results: ParseResults<Args.MergeArgs>) =
-        let diff =
-            results.GetResult(Args.MergeArgs.Diff, "")
-        let dest =
-            results.GetResult(Args.MergeArgs.Destination, "")
-        let name =
-            results.GetResult(Args.MergeArgs.Name, "")
+        let diff = results.GetResult(Args.MergeArgs.Diff, "")
+        let dest = results.GetResult(Args.MergeArgs.Destination, "")
+        let name = results.GetResult(Args.MergeArgs.Name, "")
         // 優先用name
-        let dest =
-            if name <> "" then
-                name
-            else
-                dest
+        let dest = if name <> "" then name else dest
         Parse.Test.X.merge diff dest
 
     let equal (results: ParseResults<Args.EqualArgs>) =
-        let left =
-            results.GetResult(Args.EqualArgs.Left, "")
-        let right =
-            results.GetResult(Args.EqualArgs.Right, "")
-        let includePath =
-            results.GetResult(Args.EqualArgs.IncludePath, [])
-        let excludePath =
-            results.GetResult(Args.EqualArgs.ExcludePath, [])
+        let left = results.GetResult(Args.EqualArgs.Left, "")
+        let right = results.GetResult(Args.EqualArgs.Right, "")
+        let includePath = results.GetResult(Args.EqualArgs.IncludePath, [])
+        let excludePath = results.GetResult(Args.EqualArgs.ExcludePath, [])
         let r = Parse.Test.X.equal left right includePath excludePath
         logger.I $"result: {r}"
 
     let update (results: ParseResults<Args.UpdateArgs>) =
-        let path =
-            results.GetResult(Args.UpdateArgs.Path, "")
+        let path = results.GetResult(Args.UpdateArgs.Path, "")
         Parse.Test.updateDir path |> ignore
+
+    let list (results: ParseResults<Args.ListArgs>) =
+        let name = results.GetResult(Args.ListArgs.Name, "")
+        Parse.Test.X.list (String.nonEmpty name)
 
 [<EntryPoint>]
 let main argv =
     logger.I "begin"
 
     try
-        let parser = ArgumentParser.Create<MainArgs>(programName = "myapp")
+        let parser = ArgumentParser.Create<MainArgs>(programName = "DirStatus")
         let results = parser.ParseCommandLine(inputs = argv, raiseOnUsage = true)
 
         match results.GetAllResults() with
-        | [ZInit results] ->
-            let path =
-                results.TryGetResult(Legacy.InitArgs.Path)
-                |> Option.defaultValue ""
+        | [ ZInit results ] ->
+            let path = results.TryGetResult(Legacy.InitArgs.Path) |> Option.defaultValue ""
+
             let dest =
-                results.TryGetResult(Legacy.InitArgs.Destination)
-                |> Option.defaultValue ""
+                results.TryGetResult(Legacy.InitArgs.Destination) |> Option.defaultValue ""
+
             let name = results.TryGetResult(Legacy.InitArgs.Name)
             DirStatus.init path dest name
-        | [Init results] ->
-            Cmd.init results
-        | [Add results] ->
-            Cmd.add results |> ignore
-        | [Diff results] ->
-            Cmd.diff results
-        | [Merge results] ->
-            Cmd.merge results
-        | [Equal results] ->
-            Cmd.equal results
-        | [Update results] ->
-            Cmd.update results
-        | [ZAdd results] ->
-            Parse.add results
-        | [XAdd results] ->
-            Parse.xadd results
-        | [Compare results] ->
-            Parse.compare results
-        | [XCompare results] ->
-            Parse.xcompare results
-        | [XMerge results] ->
-            Parse.xmerge results
-        | [Export results] ->
-            Parse.export results
-        | [ZMerge results] ->
+        | [ Init results ] -> Cmd.init results
+        | [ Add results ] -> Cmd.add results |> ignore
+        | [ Diff results ] -> Cmd.diff results
+        | [ Merge results ] -> Cmd.merge results
+        | [ Equal results ] -> Cmd.equal results
+        | [ Update results ] -> Cmd.update results
+        | [ List results ] -> Cmd.list results
+        | [ ZAdd results ] -> Parse.add results
+        | [ XAdd results ] -> Parse.xadd results
+        | [ Compare results ] -> Parse.compare results
+        | [ XCompare results ] -> Parse.xcompare results
+        | [ XMerge results ] -> Parse.xmerge results
+        | [ Export results ] -> Parse.export results
+        | [ ZMerge results ] ->
             let path = results.GetResult(Legacy.MergeArgs.Path)
             let dest = results.GetResult(Legacy.MergeArgs.Destination)
             DirStatus.merge path dest
-        | [Test results] ->
+        | [ Test results ] ->
             let path = results.GetResult(Legacy.TestArgs.Path)
             let dest = results.GetResult(Legacy.TestArgs.Destination)
             DirStatus.test path dest
-        | [XTest results] ->
+        | [ XTest results ] ->
             //let path = results.GetResult(XTestArgs.Path)
             Parse.xtest results
             ()
-        | [ZEqual results] ->
+        | [ ZEqual results ] ->
             let path = results.GetResult(Legacy.EqualArgs.Left)
             let dest = results.GetResult(Legacy.EqualArgs.Right)
             DirStatus.equal path dest
-        | [TestPrepare results] ->
+        | [ TestPrepare results ] ->
             let path = results.GetResult(Legacy.TestPrepareArgs.Path)
             let dest = results.GetResult(Legacy.TestPrepareArgs.Destination)
             DirStatus.testPrepare path dest
-        | [TestUpdate results] ->
+        | [ TestUpdate results ] ->
             let path = results.GetResult(Legacy.TestUpdateArgs.Path)
             let dest = results.GetResult(Legacy.TestUpdateArgs.Destination)
             DirStatus.testUpdate path dest
-        | [Version] ->
-            printfn "版本 1.0.0"
-        | _ ->
-            printfn "请指定有效的命令。"
+        | [ Version ] -> printfn "版本 1.0.0"
+        | _ -> printfn "请指定有效的命令。"
+
         logger.I "end"
         0
     with :? ArguParseException as e ->

@@ -1,4 +1,5 @@
 module Args
+
 open Argu
 open AttributeCommon
 
@@ -22,6 +23,7 @@ module Args =
         let merge = "合併版本"
         let update = "更新目錄"
         let equal = "對比目錄"
+        let list = "列出配置或版本"
 
     type InitArgs =
         | [<Name>] Name of path: string
@@ -93,4 +95,12 @@ module Args =
                 match this with
                 | Diff _ -> Text.diff
                 | Destination _ -> Text.destination
+                | Name _ -> Text.name
+
+    type ListArgs =
+        | [<Name>] Name of path: string
+
+        interface IArgParserTemplate with
+            member this.Usage =
+                match this with
                 | Name _ -> Text.name
