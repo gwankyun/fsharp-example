@@ -90,6 +90,26 @@ module File =
     let setLastWriteTimeUtc (path: string) lastWriteTimeUtc =
         File.SetLastWriteTimeUtc(path, lastWriteTimeUtc)
 
+/// 三分類的字面編碼：衹在左 / 衹在右 / 兩邊都有
+type These<'a,'b> =
+    | This of 'a
+    | That of 'b
+    | These of 'a * 'b
+
+module Map =
+    let alignWith (f: These<'v,'w> -> 'x)
+                 (l: Map<'k,'v>) (r: Map<'k,'w>) : Map<'k,'x> =
+        (Map.empty, l)
+        ||> Seq.fold (fun acc (KeyValue (k, lv)) ->
+            match Map.tryFind k r with
+            | Some rw -> Map.add k (f (These (lv, rw))) acc
+            | None    -> Map.add k (f (This lv)) acc)
+        |> fun acc ->
+            (acc, r)
+            ||> Seq.fold (fun acc (KeyValue (k, rw)) ->
+                if Map.containsKey k l then acc
+                else Map.add k (f (That rw)) acc)
+
 // AI生成：節流進度——總量 ≤50 逐項打；否則每秒最多一行（逐項打日誌在大目錄時會拖慢掃描），
 // 滿 2 秒後附帶 ETA。
 module Progress =

@@ -3,16 +3,16 @@ module AttributeCommon
 open Argu
 
 type PathAttribute() =
-    inherit AltCommandLineAttribute([| "-p" |])
+    inherit AltCommandLineAttribute [| "-p" |]
 
 type DestAttribute() =
-    inherit AltCommandLineAttribute([| "-d"; "--dest" |])
+    inherit AltCommandLineAttribute [| "-d"; "--dest" |]
 
 type PrevAttribute() =
-    inherit AltCommandLineAttribute([| "--prev" |])
+    inherit AltCommandLineAttribute [| "--prev" |]
 
 type NameAttribute() =
-    inherit AltCommandLineAttribute([| "-n" |])
+    inherit AltCommandLineAttribute [| "-n" |]
 
 type NoPrefixAttribute() =
     inherit CliPrefixAttribute(CliPrefix.None)
