@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "ReactorApp (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "ReactorApp (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
