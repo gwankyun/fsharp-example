@@ -5,6 +5,7 @@ open System.Text.Json
 
 printfn "Hello from F#"
 
+// 枚舉用法
 type Color =
     | Red = 1
     | Green = 2
@@ -17,19 +18,19 @@ let green : Color = enum 2
 printfn $"red: %A{red}"
 printfn $"green: %A{green}"
 
-// type Base() =
-//     abstract member F : uint -> unit
-//     default u.F() : unit =
-//         printfn $"F Base"
+//type Base() =
+//    abstract member F : uint -> unit
+//    default u.F() : unit =
+//        printfn $"F Base"
 
-// type Derived() =
-//     inherit Base()
-//     override u.F() = 
-//         printfn $"F Derived"
+//type Derived() =
+//    inherit Base()
+//    override u.F() = 
+//        printfn $"F Derived"
 
-// let d : Derived = Derived()
+//let d : Derived = Derived()
 
-// d.F()
+//d.F()
 
 type Entry =
     | DirEntry of path: string
