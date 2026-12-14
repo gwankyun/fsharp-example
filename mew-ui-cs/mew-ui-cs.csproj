@@ -11,7 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Aprillz.MewUI.Windows" Version="0.22.1" />
+    <PackageReference Include="Aprillz.MewUI.Windows" Version="0.23.0" />
   </ItemGroup>
 
 </Project>
