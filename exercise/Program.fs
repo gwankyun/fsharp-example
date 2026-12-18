@@ -2,6 +2,7 @@
 open System.IO
 open Common
 open System.Text.Json
+open System.Text
 
 printfn "Hello from F#"
 
@@ -11,12 +12,13 @@ type Color =
     | Green = 2
     | Blue = 3
 
-let red = enum<Color> 1
+let testEnum () = 
+    let red = enum<Color> 1
 
-let green : Color = enum 2
+    let green: Color = enum 2
 
-printfn $"red: %A{red}"
-printfn $"green: %A{green}"
+    printfn $"red: %A{red}"
+    printfn $"green: %A{green}"
 
 //type Base() =
 //    abstract member F : uint -> unit
@@ -25,7 +27,7 @@ printfn $"green: %A{green}"
 
 //type Derived() =
 //    inherit Base()
-//    override u.F() = 
+//    override u.F() =
 //        printfn $"F Derived"
 
 //let d : Derived = Derived()
@@ -43,30 +45,21 @@ module Entry =
         | FileEntry path -> path
 
 module Path =
-    let getRelativePath relativeTo path =
-        Path.GetRelativePath(relativeTo, path)
+    let getRelativePath relativeTo path = Path.GetRelativePath(relativeTo, path)
 
 module Directory =
-    let enumerateDirectories path =
-        Directory.EnumerateDirectories(path)
+    let enumerateDirectories path = Directory.EnumerateDirectories(path)
 
-    let enumerateFiles path =
-        Directory.EnumerateFiles(path)
+    let enumerateFiles path = Directory.EnumerateFiles(path)
 
-    let rec innerTraverse entryList dirResult fileResult=
+    let rec innerTraverse entryList dirResult fileResult =
         match entryList with
         | [] -> dirResult, fileResult
-        | entry::rest ->
+        | entry :: rest ->
             match entry with
             | DirEntry path ->
-                let dirList =
-                    enumerateDirectories path
-                    |> Seq.map DirEntry
-                    |> Seq.toList
-                let fileList =
-                    enumerateFiles path
-                    |> Seq.map FileEntry
-                    |> Seq.toList
+                let dirList = enumerateDirectories path |> Seq.map DirEntry |> Seq.toList
+                let fileList = enumerateFiles path |> Seq.map FileEntry |> Seq.toList
                 let concat a b = List.concat [ a; b ]
                 let rest = concat rest dirList
                 let fileResult = concat fileResult fileList
@@ -74,8 +67,7 @@ module Directory =
                 innerTraverse rest dirResult fileResult
             | FileEntry _ -> dirResult, fileResult
 
-    let exists path =
-        Directory.Exists(path)
+    let exists path = Directory.Exists(path)
 
     /// <summary>遍历指定路径下的所有目录和文件</summary>
     /// <param name="path">要遍历的路径</param>
@@ -83,8 +75,7 @@ module Directory =
     let traverse path =
         match exists path with
         | false -> [], []
-        | true ->
-            innerTraverse [DirEntry(path)] [] []
+        | true -> innerTraverse [ DirEntry(path) ] [] []
 
 module Process =
     /// <summary>启动一个新的进程并执行指定的命令，同时捕获其标准输出。</summary>
@@ -95,8 +86,10 @@ module Process =
         let proc = new System.Diagnostics.Process()
         let info = proc.StartInfo
         info.FileName <- name
+
         for a in args do
             info.ArgumentList.Add(a)
+
         info.UseShellExecute <- false
         info.RedirectStandardOutput <- true
 
@@ -106,11 +99,9 @@ module Process =
         result
 
 let t2s path =
-    let entryList path =
-        Directory.traverse path
+    let entryList path = Directory.traverse path
 
-    let dirEntryList, fileEntryList =
-        entryList path
+    let dirEntryList, fileEntryList = entryList path
 
     for i in dirEntryList do
         printfn $"d: %A{i}"
@@ -118,49 +109,72 @@ let t2s path =
     for p in fileEntryList do
         // printfn $"f: %A{i}"
         let i = p |> Entry.path
-        Process.start "opencc" [
-            "-i"; i;
-            "-c"; @"C:\local\vcpkg\installed\x64-windows\share\opencc\t2s.json";
-            "-o"; i] |> ignore
+
+        Process.start
+            "opencc"
+            [
+                "-i"
+                i
+                "-c"
+                @"C:\local\vcpkg\installed\x64-windows\share\opencc\t2s.json"
+                "-o"
+                i
+            ]
+        |> ignore
 
 // t2s @"c:\Users\liangjunquan\Downloads\C++\C++多線程\"
 
 module DirCompare =
     let add path =
         let d, f = Directory.traverse path
+
         let relativePath p =
             Path.getRelativePath path (Entry.path p)
-        let d =
-            d
-            |> List.map relativePath
-        let f =
-            f
-            |> List.map relativePath
+
+        let d = d |> List.map relativePath
+        let f = f |> List.map relativePath
         d, f
 
-let root = @"C:\Users\liangjunquan\AppData\Roaming\Tencent\WXWork\Update\Umi-OCR_Paddle_v2.1.5\UmiOCR-data\"
-let d, f =
-    Directory.traverse root
 
-for i in d do
-    let rela = Path.getRelativePath root (Entry.path i)
-    printfn $"d: %A{rela}"
+let testTraverse root =
+    let root =
+        @"C:\Users\liangjunquan\AppData\Roaming\Tencent\WXWork\Update\Umi-OCR_Paddle_v2.1.5\UmiOCR-data\"
 
-printfn "%A" Directory.baseDir
+    let d, f = Directory.traverse root
 
-let config = Path.join Directory.baseDir "config.json"
+    for i in d do
+        let rela = Path.getRelativePath root (Entry.path i)
+        printfn $"d: %A{rela}"
 
-type Config = {
-    t2s: string
-}
+    printfn "%A" Directory.baseDir
 
-if File.exists config then
-    printfn "config.json exists"
-    let configStr = File.readAllText config
-    let config =
-        JsonSerializer.Deserialize<Config> configStr
-    printfn $"t2s: %A{config.t2s}"
-    t2s config.t2s
-else
-    printfn "config.json not exists"
-    // File.writeAllTextEncoding
+type Config = { t2s: string }
+
+let testConfig config =
+
+    let config = Path.join Directory.baseDir "config.json"
+
+
+    if File.exists config then
+        printfn "config.json exists"
+        let configStr = File.readAllText config
+        let config = JsonSerializer.Deserialize<Config> configStr
+        printfn $"t2s: %A{config.t2s}"
+        t2s config.t2s
+    else
+        printfn "config.json not exists"
+        // File.writeAllTextEncoding
+
+[<EntryPoint>]
+let main argv =
+    printfn $"exercice: %A{argv}"
+
+    // 處理碼表
+    // let path = ""
+
+    // let data =
+    //     File.readAlllinesEncoding path Encoding.UTF8
+    //     |> Array.filter (fun x -> Regex.isMatch "^[]$")
+
+    // 過濾一下看有沒有特殊的詞
+    exit 0
