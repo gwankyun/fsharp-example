@@ -3,6 +3,7 @@ open System.IO
 open Common
 open System.Text.Json
 open System.Text
+open System.Text.RegularExpressions
 
 printfn "Hello from F#"
 
@@ -170,11 +171,29 @@ let main argv =
     printfn $"exercice: %A{argv}"
 
     // 處理碼表
-    // let path = ""
+    let path = @"E:\local\zhengma\官方碼表\處理後\FTZM9.yaml"
 
-    // let data =
-    //     File.readAlllinesEncoding path Encoding.UTF8
-    //     |> Array.filter (fun x -> Regex.isMatch "^[]$")
+    let data =
+        File.readAlllinesEncoding path Encoding.UTF8
+        |> Seq.ofArray
+        |> Seq.skipWhile (fun x -> x <> "[Text]")
+        |> Seq.skip 1
 
-    // 過濾一下看有沒有特殊的詞
+    printfn $"%A{data}"
+
+    let pattern =
+        let text = @"(?<text>[^a-z\s]+)"
+        let code = @"(?<code>[a-z]{1,4})"
+        let stem = @"(\s+(?<stem>[a-z]{2}))?"
+        @"^" + text + code + stem + @"$"
+
+    let dataError =
+        data
+        |> Seq.filter (fun x -> Regex.isMatch pattern x |> not )
+
+    printfn $"%A{dataError}"
+
+    // for i in data do
+    //     printfn $"%s{i}"
+
     exit 0
