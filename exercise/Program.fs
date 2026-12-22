@@ -13,7 +13,7 @@ type Color =
     | Green = 2
     | Blue = 3
 
-let testEnum () = 
+let testEnum () =
     let red = enum<Color> 1
 
     let green: Color = enum 2
@@ -166,32 +166,108 @@ let testConfig config =
         printfn "config.json not exists"
         // File.writeAllTextEncoding
 
+let inline (+/) (path1: string) path2 = Path.Join(path1, path2)
+
+module Pattern =
+    // let pattern =
+    let text = @"(?<text>[^a-z\s]+)"      // 字
+    let code = @"(?<code>[a-z]{1,4})"     // 編碼
+    let stem = @"(\s+(?<stem>[a-z]{2}))?" // 構詞碼
+    // @"^" + text + code + stem + @"$"
+
+    let full =
+        let regex = Regex(@"^" + text + code + stem + @"$", RegexOptions.Compiled)
+        regex
+
+type CodedWord =
+    | Bare of text: string * code: string
+    | WithStem of text: string * code: string * stem: string
+
+let (|CodedWord|_|) input =
+    let m = Pattern.full.Match input
+    match m.Success with
+    | true ->
+        let value (key: string) = m.Groups.[key].Value
+        let r =
+            match m.Groups.["stem"].Success with
+            | true -> WithStem(value "text", value "code", value "stem")
+            | false -> Bare(value "text", value "code")
+        Some r
+    | false -> None
+
+module Mb =
+    let orginToRime path dest =
+        let data =
+            File.readAlllinesEncoding path Encoding.UTF8
+            |> Seq.ofArray
+            |> Seq.skipWhile (fun x -> x <> "[Text]")
+            |> Seq.skip 1
+
+        // printfn $"%A{data}"
+
+        let dataError =
+            data
+            |> Seq.filter (fun x -> Pattern.full.IsMatch x |> not )
+
+        // printfn $"%A{dataError}"
+
+        let result =
+            data
+            |> Seq.map (fun x ->
+                match x with
+                | CodedWord w -> w
+                | _ -> failwith $"无法解析: {s}")
+            |> Seq.map (fun x ->
+                match x with
+                | Bare(text, code) -> $"%s{text}\t%s{code}\t"
+                | WithStem(text, code, stem) -> $"%s{text}\t%s{code}\t%s{stem}"
+                )
+
+        // 輸出文件
+        File.writeAllLinesEncoding
+            dest result Encoding.UTF8
+
 [<EntryPoint>]
 let main argv =
     printfn $"exercice: %A{argv}"
 
+    let basePath = @"E:\local\zhengma\官方碼表\處理後"
+
+    Mb.orginToRime (basePath +/ @"ZM669.yaml") (basePath +/ @"ZM669.txt")
+    Mb.orginToRime (basePath +/ @"FTZM9.yaml") (basePath +/ @"FTZM9.txt")
+
     // 處理碼表
-    let path = @"E:\local\zhengma\官方碼表\處理後\FTZM9.yaml"
+    // let path = @"E:\local\zhengma\官方碼表\處理後\ZM669.yaml"
 
-    let data =
-        File.readAlllinesEncoding path Encoding.UTF8
-        |> Seq.ofArray
-        |> Seq.skipWhile (fun x -> x <> "[Text]")
-        |> Seq.skip 1
+    // let data =
+    //     File.readAlllinesEncoding path Encoding.UTF8
+    //     |> Seq.ofArray
+    //     |> Seq.skipWhile (fun x -> x <> "[Text]")
+    //     |> Seq.skip 1
 
-    printfn $"%A{data}"
+    // printfn $"%A{data}"
 
-    let pattern =
-        let text = @"(?<text>[^a-z\s]+)"
-        let code = @"(?<code>[a-z]{1,4})"
-        let stem = @"(\s+(?<stem>[a-z]{2}))?"
-        @"^" + text + code + stem + @"$"
+    // let dataError =
+    //     data
+    //     |> Seq.filter (fun x -> Pattern.full.IsMatch x |> not )
 
-    let dataError =
-        data
-        |> Seq.filter (fun x -> Regex.isMatch pattern x |> not )
+    // printfn $"%A{dataError}"
 
-    printfn $"%A{dataError}"
+    // let result =
+    //     data
+    //     |> Seq.map (fun x ->
+    //         match x with
+    //         | CodedWord w -> w
+    //         | _ -> failwith $"无法解析: {s}")
+    //     |> Seq.map (fun x ->
+    //         match x with
+    //         | Bare(text, code) -> $"%s{text}\t%s{code}\t"
+    //         | WithStem(text, code, stem) -> $"%s{text}\t%s{code}\t%s{stem}"
+    //         )
+
+    // // 輸出文件
+    // File.writeAllLinesEncoding
+    //     @"E:\local\zhengma\官方碼表\處理後\ZM669.txt" result Encoding.UTF8
 
     // for i in data do
     //     printfn $"%s{i}"
