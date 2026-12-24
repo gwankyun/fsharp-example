@@ -236,40 +236,6 @@ let main argv =
     Mb.orginToRime (basePath +/ @"ZM669.yaml") (basePath +/ @"ZM669.txt")
     Mb.orginToRime (basePath +/ @"FTZM9.yaml") (basePath +/ @"FTZM9.txt")
 
-    // 處理碼表
-    // let path = @"E:\local\zhengma\官方碼表\處理後\ZM669.yaml"
-
-    // let data =
-    //     File.readAlllinesEncoding path Encoding.UTF8
-    //     |> Seq.ofArray
-    //     |> Seq.skipWhile (fun x -> x <> "[Text]")
-    //     |> Seq.skip 1
-
-    // printfn $"%A{data}"
-
-    // let dataError =
-    //     data
-    //     |> Seq.filter (fun x -> Pattern.full.IsMatch x |> not )
-
-    // printfn $"%A{dataError}"
-
-    // let result =
-    //     data
-    //     |> Seq.map (fun x ->
-    //         match x with
-    //         | CodedWord w -> w
-    //         | _ -> failwith $"无法解析: {s}")
-    //     |> Seq.map (fun x ->
-    //         match x with
-    //         | Bare(text, code) -> $"%s{text}\t%s{code}\t"
-    //         | WithStem(text, code, stem) -> $"%s{text}\t%s{code}\t%s{stem}"
-    //         )
-
-    // // 輸出文件
-    // File.writeAllLinesEncoding
-    //     @"E:\local\zhengma\官方碼表\處理後\ZM669.txt" result Encoding.UTF8
-
-    // for i in data do
-    //     printfn $"%s{i}"
+    // 過濾一二三級簡碼
 
     exit 0
