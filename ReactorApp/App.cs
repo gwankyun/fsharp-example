@@ -33,12 +33,12 @@ class MyApp : Component
     {
         var (count, setCount) = UseState(0);
 
-        return VStack(
+        return VStack(12,
             Heading($"Count: {count}"),
             HStack(8,
                 Button("-", () => setCount(count - 1)),
                 Button("+", () => setCount(count + 1))
             )
-        );
+        ).Padding(24);
     }
 }

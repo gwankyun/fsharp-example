@@ -9,11 +9,11 @@
   IgnorableNamespaces="uap rescap systemai">
 
   <Identity
-    Name="5E7545F2-373E-4B26-9735-47B0096D6E86"
+    Name="F6D0639F-9E07-408E-936C-CAFDDBFED46D"
     Publisher="CN=AppPublisher"
     Version="1.0.0.0" />
 
-  <mp:PhoneIdentity PhoneProductId="5E7545F2-373E-4B26-9735-47B0096D6E86" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
+  <mp:PhoneIdentity PhoneProductId="F6D0639F-9E07-408E-936C-CAFDDBFED46D" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
   <Properties>
     <DisplayName>ReactorApp</DisplayName>
