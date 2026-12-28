@@ -183,6 +183,17 @@ type CodedWord =
     | Bare of text: string * code: string
     | WithStem of text: string * code: string * stem: string
 
+module CodedWord =
+    let text cw =
+        match cw with
+        | Bare (t, _) -> t
+        | WithStem (t, _, _) -> t
+
+    let code cw =
+        match cw with
+        | Bare (_, c) -> c
+        | WithStem (_, c, _) -> c
+
 let (|CodedWord|_|) input =
     let m = Pattern.full.Match input
     match m.Success with
@@ -196,12 +207,27 @@ let (|CodedWord|_|) input =
     | false -> None
 
 module Mb =
-    let orginToRime path dest =
+    let private readOrigin path =
         let data =
             File.readAlllinesEncoding path Encoding.UTF8
             |> Seq.ofArray
             |> Seq.skipWhile (fun x -> x <> "[Text]")
             |> Seq.skip 1
+        data
+
+    let toRime path =
+        let data = readOrigin path
+
+        let result =
+            data
+            |> Seq.map (fun x ->
+                match x with
+                | CodedWord w -> w
+                | _ -> failwith $"无法解析: {s}")
+        result
+
+    let orginToRime path dest =
+        let data = readOrigin path
 
         // printfn $"%A{data}"
 
@@ -227,15 +253,39 @@ module Mb =
         File.writeAllLinesEncoding
             dest result Encoding.UTF8
 
+    let checkOrigin path =
+        let data = readOrigin path
+
+        let dataError =
+            data
+            |> Seq.filter (fun x -> Pattern.full.IsMatch x |> not )
+
+        printfn $"%A{dataError}"
+
 [<EntryPoint>]
 let main argv =
     printfn $"exercice: %A{argv}"
 
-    let basePath = @"E:\local\zhengma\官方碼表\處理後"
+    let checkOrigin path =
+        printfn $"path: %s{path}"
+        Mb.checkOrigin path
 
-    Mb.orginToRime (basePath +/ @"ZM669.yaml") (basePath +/ @"ZM669.txt")
-    Mb.orginToRime (basePath +/ @"FTZM9.yaml") (basePath +/ @"FTZM9.txt")
+    let path = @"E:\local\zhengma\官方碼表"
+    checkOrigin (path +/ @"ZM669.yaml")
+    checkOrigin (path +/ @"FTZM9.yaml")
+
+    let basePath = @"E:\local\zhengma\官方碼表\處理後"
+    // Mb.orginToRime (basePath +/ @"ZM669.yaml") (basePath +/ @"ZM669.txt")
+    // Mb.orginToRime (basePath +/ @"FTZM9.yaml") (basePath +/ @"FTZM9.txt")
 
     // 過濾一二三級簡碼
+    let zm66 = Mb.toRime (basePath +/ @"ZM669.yaml")
+    let ftzm = Mb.toRime (basePath +/ @"FTZM9.yaml")
+
+    let s1 =
+        Seq.append ftzm zm66
+        |> Seq.filter (fun x -> x |> CodedWord.code |> String.length |> (=) 1)
+
+    printfn $"s1: %A{s1}"
 
     exit 0

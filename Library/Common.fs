@@ -153,9 +153,6 @@ module File =
         File.ReadAllLines(path)
 
     let readAlllinesEncoding path encoding =
-        printfn $"[{__LINE__}] ${path}"
-        if path |> FileInfo.ofFullName |> FileInfo.isDir then
-            failwith $"{path} is Dir"
         File.ReadAllLines(path, encoding)
 
     let readAllText path =
